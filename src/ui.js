@@ -1,6 +1,13 @@
 // ================= INTERFACE (PT / EN) =================
 const $ = s => document.querySelector(s);
-const isMobile = () => matchMedia('(max-width: 820px)').matches;
+const isMobile = () => matchMedia('(max-width: 820px), (orientation: landscape) and (max-height: 520px)').matches;
+const isTouch = () => matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+const isPortrait = () => matchMedia('(orientation: portrait)').matches;
+function goLandscape() { // Android/Chrome: ecrã inteiro + rodar; no iPhone não é permitido e mostramos o aviso
+  try { const el = document.documentElement; const p = (!document.fullscreenElement && el.requestFullscreen) ? el.requestFullscreen({ navigationUI: 'hide' }) : Promise.resolve();
+    p.then(() => screen.orientation && screen.orientation.lock ? screen.orientation.lock('landscape') : null).catch(() => { }); } catch (e) { }
+}
+function leaveLandscape() { try { screen.orientation && screen.orientation.unlock && screen.orientation.unlock(); } catch (e) { } try { if (document.fullscreenElement) document.exitFullscreen().catch(() => { }); } catch (e) { } }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const KW_PT = i18nObj({ renown: 'Renown', stealth: 'Stealth', insight: 'Insight', intimidate: 'Intimidate', pillage: 'Pillage', limited: 'Limited', noAttach: 'Sem anexos', terminal: 'Terminal' },
   { renown: 'Renown', stealth: 'Stealth', insight: 'Insight', intimidate: 'Intimidate', pillage: 'Pillage', limited: 'Limited', noAttach: 'No attachments', terminal: 'Terminal' });
@@ -11,7 +18,7 @@ const store = {
 
 // ---------- imagens das cartas (ThronesDB, com reserva no CDN da FFG) ----------
 const PACK_CGDB = { '01': 1 };
-const APP_VERSION = 'v1.7';
+const APP_VERSION = 'v1.8';
 const IMG = {
   on: store.get('agot_img', true), fails: 0, oks: 0, broken: new Set(), good: new Map(),
   urls(code) {
@@ -273,6 +280,9 @@ const UI = {
     document.querySelectorAll('header nav button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('on'));
     document.body.classList.toggle('onhome', t === 'home' || (t === 'play' && !this.game));
+    document.body.classList.toggle('ingame', t === 'play' && !!this.game);
+    document.body.classList.remove('menuopen');
+    if (!(t === 'play' && this.game)) { $('#rotateTip') && $('#rotateTip').remove(); if (document.fullscreenElement) leaveLandscape(); }
     if (t === 'home') { this.lobbyView = 'home'; $('#lobby').classList.add('on'); this.renderLobby(); }
     else if (t === 'play') { if (this.game) $('#game').classList.add('on'); else { this.lobbyView = 'setup'; $('#lobby').classList.add('on'); this.renderLobby(); } }
     else $('#' + t).classList.add('on');
@@ -338,8 +348,21 @@ const UI = {
       const a = all[this.selMe], b = all[this.selAi];
       const ea = validateDeck(a), eb = validateDeck(b);
       if (ea.length || eb.length) { $('#lbMsg').innerHTML = `<span style="color:#ff9c90">${LX('Deck inválido', 'Invalid deck')}: ${esc([...ea, ...eb][0])}</span>`; return; }
+      if (isTouch()) goLandscape();
       this.startGame(a, b, +$('#lbSpd').value);
+      if (isTouch() && isPortrait()) this.rotateTip();
     };
+  },
+  rotateTip() {
+    if ($('#rotateTip')) return;
+    const d = document.createElement('div'); d.id = 'rotateTip';
+    d.innerHTML = `<div class="rtIn"><div class="rtPhone"><div></div></div><h3>${LX('Roda o telemóvel', 'Rotate your phone')}</h3><p>${LX('O jogo está pensado para a horizontal: vês a mesa toda, as cartas ficam maiores e a mão fica sempre à vista.', 'The game is designed for landscape: you see the whole table, cards are bigger and your hand is always visible.')}</p><p class="note">${LX('Se não rodar, confirma que o bloqueio de rotação do telemóvel está desligado.', "If it doesn't rotate, make sure your phone's rotation lock is off.")}</p><button id="rtSkip">${LX('Continuar na vertical', 'Keep playing in portrait')}</button></div>`;
+    document.body.appendChild(d);
+    const mq = matchMedia('(orientation: landscape)');
+    const done = () => { d.remove(); mq.removeEventListener && mq.removeEventListener('change', onCh); };
+    const onCh = () => { if (mq.matches) done(); };
+    mq.addEventListener ? mq.addEventListener('change', onCh) : mq.addListener(onCh);
+    d.querySelector('#rtSkip').onclick = done;
   },
   pickDeck(who) {
     const all = this.allDecks(), cur = who === 'me' ? this.selMe : this.selAi;
@@ -386,7 +409,7 @@ const UI = {
       <div class="piles"><button data-pile="deck" data-p="${p.i}">${LX('Baralho', 'Deck')} ${p.deck.length}</button><button data-pile="discard" data-p="${p.i}">${LX('Descarte', 'Discard')} ${p.discard.length}</button><button data-pile="dead" data-p="${p.i}">${LX('Mortos', 'Dead')} ${p.dead.length}</button><button data-pile="used" data-p="${p.i}">Plots ${p.plots.length} (${LX('usados', 'used')} ${p.used.length})</button></div>
       <div class="mini-plot">${plot}</div><div class="ppmore">${this.ppOpen.has(p.i) ? '▴' : '▾'} ${LX('pilhas e plot', 'piles & plot')}</div></div>`;
     };
-    $('#gside').innerHTML = pp(op, false) + `<div class="phasebox"><b>${g.phase === 'end' ? LX('FIM', 'END') : (PHASE_NAMES[g.phase] || '').toUpperCase()}</b><span class="note">${LX('Ronda', 'Round')} ${g.round || '—'}</span><span class="mobonly pbtns"><button id="mInspect" class="${this.inspect ? 'on' : ''}">🔍</button><button id="mLog">📜 Log</button><button id="mQuit" class="warn">✕</button></span></div>` + pp(me, true) + `<button id="btnQuit" class="warn">${LX('Abandonar partida', 'Quit game')}</button>`;
+    $('#gside').innerHTML = pp(op, false) + `<div class="phasebox"><b>${g.phase === 'end' ? LX('FIM', 'END') : (PHASE_NAMES[g.phase] || '').toUpperCase()}</b><span class="note">${LX('Ronda', 'Round')} ${g.round || '—'}</span><span class="mobonly pbtns"><button id="mInspect" class="${this.inspect ? 'on' : ''}">🔍</button><button id="mLog">📜<span class="lgl"> Log</span></button><button id="mMenu">☰</button><button id="mQuit" class="warn">✕</button></span></div>` + pp(me, true) + `<button id="btnQuit" class="warn">${LX('Abandonar partida', 'Quit game')}</button>`;
     let chb = '';
     if (ch) chb = `<div class="chb">⚔ ${CH_NAMES[ch.type]} · <span class="a">${esc(ch.att.name)} ${g.sideStr(ch, 'att')}</span> × <span class="d">${esc(ch.def.name)} ${g.sideStr(ch, 'def')}</span> · claim ${g.claimValue(ch)}</div>`;
     $('#board').innerHTML = `
@@ -437,6 +460,7 @@ const UI = {
     $('#gside').onclick = e => {
       const b = e.target.closest('[data-pile]'); if (b) return this.showPile(g.players[+b.dataset.p], b.dataset.pile);
       if (isMobile() && e.target.closest('.ppmore')) { const i = +e.target.closest('[data-pp]').dataset.pp; if (this.ppOpen.has(i)) this.ppOpen.delete(i); else this.ppOpen.add(i); return this.render(); }
+      if (e.target.id === 'mMenu') { e.stopPropagation(); document.body.classList.toggle('menuopen'); return; }
       if (e.target.id === 'mInspect') { this.inspect = !this.inspect; if (this.inspect) this.toast(LX('Toca numa carta para ver os detalhes.', 'Tap a card to see its details.')); return this.render(); }
       if (e.target.id === 'mLog') { $('#game').classList.toggle('showlog'); const lg = $('#log'); lg.scrollTop = lg.scrollHeight; return; }
       if (e.target.id === 'btnQuit' || e.target.id === 'mQuit') return this.modal(`<p>${LX('Abandonar a partida em curso?', 'Quit the current game?')}</p>`, [{ label: LX('Abandonar', 'Quit'), pri: true, fn: () => { this.game = null; this.pending = null; this.tab('home'); } }, { label: LX('Cancelar', 'Cancel') }], LX('Abandonar', 'Quit'));

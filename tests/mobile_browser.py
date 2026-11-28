@@ -5,12 +5,13 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else '/tmp'
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
-        ctx = await b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+        ctx = await b.new_context(viewport={'width': int(os.environ.get('VW',390)), 'height': int(os.environ.get('VH',844))}, device_scale_factor=2, is_mobile=True, has_touch=True)
         pg = await ctx.new_page()
         errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto('file://' + os.path.abspath('index.html')); await pg.wait_for_timeout(300)
         await pg.screenshot(path=f'{OUT}/m_lobby.png')
         await pg.screenshot(path=f'{OUT}/m_home.png'); await pg.tap('#hmPlay'); await pg.wait_for_timeout(300); await pg.screenshot(path=f'{OUT}/m_setup.png', full_page=True); await pg.select_option('#lbSpd', '80'); await pg.tap('#lbGo'); await pg.wait_for_timeout(400)
+        if await pg.locator('#rotateTip').count(): await pg.screenshot(path=f'{OUT}/m_rotate.png'); await pg.tap('#rtSkip'); await pg.wait_for_timeout(100)
         # mulligan / setup com toques reais
         shots = 0
         for step in range(300):
@@ -40,8 +41,9 @@ async def main():
         await pg.evaluate("() => { const c=[...UI.cardMap.values()][0]; if(c) UI.sheet(c.d,c); }"); await pg.wait_for_timeout(200)
         await pg.screenshot(path=f'{OUT}/m_sheet.png')
         await pg.evaluate("() => document.getElementById('sheet').classList.remove('open')")
-        await pg.evaluate("() => document.querySelectorAll('.modal').forEach(m=>m.remove())"); await pg.tap('#mLog'); await pg.wait_for_timeout(200); await pg.screenshot(path=f'{OUT}/m_log.png'); await pg.mouse.click(20, 400)
-        await pg.tap('#menuBtn'); await pg.wait_for_timeout(150); await pg.screenshot(path=f'{OUT}/m_menu.png'); await pg.tap('#menuBtn')
+        await pg.evaluate("() => document.querySelectorAll('.modal').forEach(m=>m.remove())"); await pg.tap('#mLog'); await pg.wait_for_timeout(200); await pg.screenshot(path=f'{OUT}/m_log.png'); await pg.mouse.click(20, 100)
+        mb = '#menuBtn' if await pg.locator('#menuBtn').is_visible() else '#mMenu'
+        await pg.tap(mb); await pg.wait_for_timeout(150); await pg.screenshot(path=f'{OUT}/m_menu.png'); await pg.tap(mb)
         await pg.evaluate("UI.tab('decks')"); await pg.wait_for_timeout(300); await pg.screenshot(path=f'{OUT}/m_decks.png')
         print('erros:', errs[:5])
         await b.close()
