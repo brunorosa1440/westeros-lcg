@@ -18,7 +18,7 @@ const store = {
 
 // ---------- imagens das cartas (ThronesDB, com reserva no CDN da FFG) ----------
 const PACK_CGDB = { '01': 1 };
-const APP_VERSION = 'v1.9';
+const APP_VERSION = 'v2.0';
 const IMG = {
   on: store.get('agot_img', true), fails: 0, oks: 0, broken: new Set(), good: new Map(),
   urls(code) {
@@ -238,7 +238,16 @@ const UI = {
     prog.textContent = LX(`Concluído: ${ok} imagens guardadas${fail ? `, ${fail} falharam` : ''}.`, `Done: ${ok} images stored${fail ? `, ${fail} failed` : ''}.`);
     const n = await this.imgCacheCount(); if (n != null) m.querySelector('#offCount').textContent = n;
   },
-  sheet(d, inst) { const s = $('#sheet'); s.innerHTML = `<div class="sheetbox"><button class="sheetclose">✕</button>${previewHTML(d, inst)}</div>`; s.classList.add('open'); },
+  sheet(d, inst, acts) {
+    const s = $('#sheet'); const P = this.pending;
+    s.innerHTML = `<div class="sheetbox"><button class="sheetclose">✕</button>${previewHTML(d, inst)}${acts && acts.length ? `<div class="sheetActs">${acts.map((a, i) => `<button class="pri" data-sa="${i}">${esc(a.label)}</button>`).join('')}<button data-sa="x">${LX('Cancelar', 'Cancel')}</button></div>` : ''}</div>`;
+    s.classList.add('open');
+    s.querySelectorAll('[data-sa]').forEach(b => b.onclick = ev => {
+      ev.stopPropagation(); s.classList.remove('open');
+      if (b.dataset.sa === 'x' || this.pending !== P) return;
+      acts[+b.dataset.sa].run();
+    });
+  },
   toast(msg, tone) { let box = $('#toasts'); if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); } const t = document.createElement('div'); t.className = 'toast ' + (tone || ''); t.textContent = msg; box.appendChild(t); setTimeout(() => t.remove(), 9000); t.onclick = () => t.remove(); },
   applyLog() { const g = $('#gright'); if (!g) return; g.classList.toggle('nolog', !this.logOpen); $('#logToggle').textContent = this.logOpen ? LX('▾ Esconder log', '▾ Hide log') : LX('▸ Mostrar log', '▸ Show log'); },
   keywordsModal() {
@@ -474,6 +483,11 @@ const UI = {
     if (c && this.inspect) { this.inspect = false; this.render(); return this.sheet(c.d, c); }
     if (c && isMobile()) { const interactive = P && ((P.kind === 'select' && P.cands.includes(c)) || (P.kind === 'action' && actMap.get(uid))); if (!interactive) return this.sheet(c.d, c); }
     if (!P || !c) return;
+    // no telemóvel, tocar numa carta mostra-a em grande com os botões; nada é jogado sem confirmar
+    if (isMobile()) {
+      if (P.kind === 'select' && P.max === 1 && P.min <= 1) return this.sheet(c.d, c, [{ label: '✔ ' + LX('Escolher', 'Choose'), run: () => this.toggleSel(P, c) }]);
+      if (P.kind === 'action') { const acts = actMap.get(uid); if (acts) return this.sheet(c.d, c, acts.map(a => ({ label: a.label, run: () => this.resolve(a) }))); }
+    }
     if (P.kind === 'select') this.toggleSel(P, c);
     else if (P.kind === 'action') {
       const acts = actMap.get(uid); if (!acts) return;

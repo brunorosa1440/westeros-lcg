@@ -28,12 +28,20 @@ async def main():
             if k == 'select' and m == 'm': await pg.locator('.sel-modal .card.cand').first.tap(); await pg.wait_for_timeout(50); 
             elif k == 'select':
                 loc = pg.locator('#board .cand, #hand .cand').first
-                if await loc.count(): await loc.tap(force=True)
+                if await loc.count():
+                    await loc.tap(force=True); await pg.wait_for_timeout(80)
+                    if await pg.locator('#sheet.open [data-sa="0"]').count(): await pg.locator('#sheet.open [data-sa="0"]').tap()
             ok = pg.locator('#btnOk:not([disabled]), #mOk:not([disabled])')
             if k == 'select' and await ok.count(): await ok.first.tap(); continue
             if k == 'action':
                 btn = pg.locator('#prompt [data-btn]')
                 if await btn.count() and step % 3: await btn.first.tap(); continue
+                hc = pg.locator('#hand .card.act')
+                if await hc.count() and step % 2:
+                    await hc.first.tap(); await pg.wait_for_timeout(120)
+                    if await pg.locator('#sheet.open [data-sa="0"]').count():
+                        if not os.path.exists(f'{OUT}/m_confirm.png'): await pg.screenshot(path=f'{OUT}/m_confirm.png')
+                        await pg.locator('#sheet.open [data-sa="0"]').tap(); continue
                 await pg.locator('#prompt [data-pass]').tap(); continue
             await pg.wait_for_timeout(30)
         await pg.evaluate("() => document.querySelectorAll('.modal').forEach(m=>m.remove())")
